@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rujukan Rate Client</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Add jsPDF library for PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+        }
+        .type-tab.active {
+            background-color: #3b82f6;
+            color: white;
+        }
+        .search-input:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+        }
+        .card.selected {
+            border: 2px solid #3b82f6;
+            background-color: #eff6ff;
+        }
+        .pdf-fab {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1000;
+            transition: all 0.3s ease;
+        }
+        .pdf-fab.hidden {
+            transform: translateY(100px);
+            opacity: 0;
+        }
+        .card {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        
+        .card.selected {
+            background-color: #007bff;
+            color: white;
+        }
+        
+        .card.selected .bg-green-100 {
+            background-color: #0056b3; /* Darker for contrast */
+            color: white;
+        }
+        
+        @media print {
+            .card.selected {
+                border: 2px solid black !important;
+                background-color: #f0f0f0 !important;
+                color: black !important;
+            }
+        }
+    </style>
+    <style>
+@media print {
+    .type-tab,
+    #searchInput,
+    .fa-search,
+    .fa-cart-plus,
+    .fa-info-circle,
+    .pdf-fab {
+        display: none !important;
+    }
+    .card {
+        box-shadow: none;
+        border: 1px solid #ccc;
+        page-break-inside: avoid;
+    }
+    .grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Quotation Rate A</h1>
+            <p class="text-gray-600">Pricing Rate Client</p>
+            
+            <!-- Search -->
+            <div class="mt-6 max-w-md mx-auto">
+                <div class="relative">
+                    <input type="text" id="searchInput" placeholder="Search materials..." 
+                           class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 search-input">
+                    <i class="fas fa-search absolute right-3 top-3 text-gray-400"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- Category Tabs -->
+        <div class="flex overflow-x-auto pb-2 mb-6 hide-scrollbar">
+            <div class="flex space-x-1">
+                <button class="type-tab px-4 py-2 rounded-full bg-blue-100 text-blue-600 font-medium active" data-type="all">All</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="New Structure">New Structure</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Ceiling">Ceiling</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Wall">Wall</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Lighting">Lighting</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Wall Finishes">Wall Finishes</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Glass Finishes">Glass Finishes</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Flooring">Flooring</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Repainting Work">Repainting Work</button>
+                <button class="type-tab px-4 py-2 rounded-full bg-gray-100 text-gray-600 font-medium" data-type="Installer">Installer</button>
+            </div>
+        </div>
+
+        <!-- Material Cards Grid -->
+        <div id="materialsContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <!-- Cards will be inserted here by JavaScript -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden text-center py-12">
+            <i class="fas fa-box-open text-3xl text-gray-300 mb-4"></i>
+            <h3 class="text-xl font-medium text-gray-500">No match found</h3>
+            <p class="text-gray-400 mt-2">Try a different search term</p>
+        </div>
+    </div>
+
+    <!-- Floating PDF Generation Button -->
+    <div id="pdfFab" class="pdf-fab hidden">
+        <button onclick="generatePDF()" class="bg-blue-600 hover:bg-blue-700 text-white rounded-full p-4 shadow-lg hover:shadow-xl transition-all duration-300 flex items-center space-x-2">
+            <i class="fas fa-file-pdf text-xl"></i>
+            <span id="selectedCount" class="bg-blue-800 text-white text-sm px-2 py-1 rounded-full min-w-[24px]">0</span>
+        </button>
+    </div>
+
+    <script>
+        // Original materials array remains unchanged for reference
+        const materials = [
+            {"category":"Cement Board 9mm","type":"sqft - New Structure","rate":30,"image":"images/Cement board 4x8ft x 9mm.jpg"},
+            {"category":"Gypsum Board 9mm","type":"sqft","rate":25,"image":"images/Gypsum 4x8ft x 9mm.jpg"},
+            {"category":"Plywood 9mm","type":"sqft","rate":30,"image":"images/Plywood 4x8ft x 9mm.jpg"},
+            {"category":"Plywood 1 inch","type":"sqft","rate":70,"image":"images/Plywood 4x8ft x 25mm.jpg"},
+            {"category":"Ceiling Cornice C808","type":"ft - 166mm","rate":30,"image":"images/Cornice C808.jpg"},
+            {"category":"Ceiling Cornice C213","type":"ft - 110mm","rate":30,"image":"images/Cornice C213.jpg"},
+            {"category":"Ceiling Cornice C330","type":"ft - 75mm","rate":30,"image":"images/Cornice C330.jpg"},
+            {"category":"CLC 3mm","type":"sqft","rate":80,"image":"images/CLC 3mm.jpg"},
+            {"category":"CLC 5mm","type":"sqft","rate":80,"image":"images/CLC 5mm.jpg"},
+            {"category":"CLC 10mm","type":"sqft","rate":90,"image":"images/CLC 10mm.jpg"},
+            {"category":"CLC 15mm","type":"sqft","rate":90,"image":"images/CLC 15mm.jpg"},
+            {"category":"CLC 25mm","type":"sqft","rate":100,"image":"images/CLC 25mm.jpg"},
+            {"category":"CLC Slot-in Single","type":"sqft","rate":30,"image":"images/CLC slot in single.jpg"},
+            {"category":"CLC Slot-in Double","type":"sqft","rate":30,"image":"images/CLC slot in double.jpg"},
+            {"category":"PVC 3mm","type":"sqft","rate":80,"image":"images/PVC 3mm.jpg"},
+            {"category":"PVC 5mm","type":"sqft","rate":80,"image":"images/PVC 5mm.jpg"},
+            {"category":"PVC 10mm","type":"sqft","rate":90,"image":"images/PVC 10mm.jpg"},
+            {"category":"PVC 15mm","type":"sqft","rate":90,"image":"images/PVC 15mm.jpg"},
+            {"category":"PVC 25mm","type":"sqft","rate":100,"image":"images/PVC 25mm.jpg"},
+            {"category":"MDF 3mm","type":"sqft","rate":40,"image":"images/mdf 3mm.jpg"},
+            {"category":"MDF 5mm","type":"sqft","rate":40,"image":"images/mdf 5mm.jpg"},
+            {"category":"MDF 10mm","type":"sqft","rate":40,"image":"images/mdf 10mm.jpg"},
+            {"category":"MDF 15mm","type":"sqft","rate":40,"image":"images/mdf 15mm.jpg"},
+            {"category":"MDF 25mm","type":"sqft","rate":40,"image":"images/mdf 25mm.jpg"},
+            {"category":"Acrylic Solid Black 3mm","type":"sqft","rate":80,"image":"images/acrb 3mm.jpg"},
+            {"category":"Acrylic Solid Black 5mm","type":"sqft","rate":85,"image":"images/acrb 5mm.jpg"},
+            {"category":"Acrylic Solid White 3mm","type":"sqft","rate":80,"image":"images/acrw 3mm.jpg"},
+            {"category":"Acrylic Solid White 5mm","type":"sqft","rate":85,"image":"images/acrw 5mm.jpg"},
+            {"category":"Acrylic Solid Brown 3mm","type":"sqft","rate":80,"image":"images/acrbrn 3mm.jpg"},
+            {"category":"Acrylic Mirror Silver 2mm","type":"sqft","rate":80,"image":"images/mirror silver.jpg"},
+            {"category":"Acrylic Mirror Gold 2mm","type":"sqft","rate":80,"image":"images/mirror gold.jpg"},
+            {"category":"Acrylic Mirror Blue 2mm","type":"sqft","rate":80,"image":"images/mirror blue.jpg"},
+            {"category":"Acrylic Signage 6mm","type":"sqft Reverse Print Bolt & Nut","rate":50,"image":"images/rpbn 6mm.jpg"},
+            {"category":"Acrylic Signage 8mm","type":"sqft Reverse Print Bolt & Nut","rate":130,"image":"images/rpbn 8mm.jpg"},
+            {"category":"HPL GMI-8380 Bianco Marble Uassiq","type":"sqft","rate":30,"image":"images/GM1-8380 Bianco Marble Uassiq.jpg"},
+            {"category":"HPL GM2-8322 River Marble","type":"sqft","rate":30,"image":"images/GM2-8322 River Marble.jpg"},
+            {"category":"HPL TP6-3338M Pablo Picasso","type":"sqft","rate":30,"image":"images/TP6-3338M Pablo Picasso.jpg"},
+            {"category":"W1000/1","type":"unit","rate":100,"image":"images/W10001.jpg"},
+            {"category":"W1000/2","type":"unit","rate":200,"image":"images/W10002.jpg"},
+            {"category":"LED COB Strip","type":"sqft","rate":18,"image":"images/LED COB Strip Light.jpg"},
+            {"category":"B9060","type":"unit","rate":140,"image":"images/B9060.jpg"},
+            {"category":"Diamond Wall Light","type":"unit","rate":150,"image":"images/Diamond Wall Light.jpg"},
+            {"category":"A809/1","type":"unit","rate":200,"image":"images/A8091.jpg"},
+            {"category":"Chandelier Darus Salim","type":"unit","rate":1900,"image":"images/chandelier darus salim.jpg"},
+            {"category":"Chandelier 17069","type":"unit","rate":500,"image":"images/17069.jpg"},
+            {"category":"Chandelier HH2165/1000","type":"unit","rate":500,"image":"images/HH21651000.jpg"},
+            {"category":"Chandelier NT-618WR","type":"unit","rate":80,"image":"images/NT-618WR.jpg"},
+            {"category":"Chandelier EB961","type":"unit","rate":50,"image":"images/EB961.jpg"},
+            {"category":"Chandelier PH SL201","type":"unit","rate":50,"image":"images/PH SL201.jpg"},
+            {"category":"Chandelier PL 25-2X4FT","type":"unit","rate":500,"image":"images/PL 25-2X4FT.jpg"},
+            {"category":"Chandelier G13 - YTT8Z1","type":"unit","rate":500,"image":"images/G13 - YTT8Z1.jpg"},
+            {"category":"Switch Box Partition","type":"unit - white","rate":8,"image":"images/switchbox partition.jpg"},
+            {"category":"Switch Box Wall","type":"unit - black","rate":8,"image":"images/switchbox conceal black.jpg"},
+            {"category":"Switch Box Metal Gang","type":"unit","rate":200,"image":"images/Switches Metal Box.jpg"},
+            {"category":"Switch Black","type":"unit","rate":30,"image":"images/Switch Black.jpg"},
+            {"category":"Switch White","type":"unit","rate":30,"image":"images/Switch White.jpg"},
+            {"category":"Switch Gold","type":"unit","rate":30,"image":"images/Switch Gold.jpg"},
+            {"category":"Wainscoting G3012 White","type":"ft","rate":30,"image":"images/g3012.jpg"},
+            {"category":"Wainscoting G3015 White","type":"ft","rate":30,"image":"images/g3015.jpg"},
+            {"category":"Wainscoting G4514 White","type":"ft","rate":30,"image":"images/g4514.jpg"},
+            {"category":"Wainscoting G5516 White","type":"ft","rate":30,"image":"images/g5516.jpg"},
+            {"category":"Wainscoting G6119 White","type":"ft","rate":30,"image":"images/g6119.jpg"},
+            {"category":"Wainscoting G8322 White","type":"ft","rate":30,"image":"images/g8322.jpg"},
+            {"category":"Wainscoting M3015 Gold","type":"ft","rate":35,"image":"images/m3015.jpg"},
+            {"category":"Wainscoting M4514 Gold","type":"ft","rate":35,"image":"images/m4514.jpg"},
+            {"category":"Wainscoting M6119 Gold","type":"ft","rate":35,"image":"images/m6119.jpg"},
+            {"category":"WPC","type":"sqft - Fluted Wall","rate":40,"image":"images/fluted.jpg"},
+            {"category":"Paint","type":"ft - Plain","rate":5,"image":"images/wall paint plain.jpg"},
+            {"category":"Paint","type":"ft - Suzuka","rate":25,"image":"images/wall paint suzuka.jpg"},
+            {"category":"Clear Sticker Plain","type":"ft","rate":10,"image":"images/csp.jpg"},
+            {"category":"Clear Sticker Inkjet Print","type":"ft","rate":20,"image":"images/csip.jpg"},
+            {"category":"Frosted Sticker Plain","type":"ft","rate":30,"image":"images/fsp.jpg"},
+            {"category":"Frosted Sticker Inkjet Print","type":"ft","rate":40,"image":"images/fsip.jpg"},
+            {"category":"Etched Mirror","type":"ft","rate":30,"image":"images/etch mirror.jpg"},
+            {"category":"Carpet Office 6mm","type":"sqft","rate":20,"image":"images/Carpet office.jpg"},
+            {"category":"Carpet without underlay","type":"sqft","rate":20,"image":"images/Carpet without underlay.jpg"},
+            {"category":"Carpet + 7mm underlay","type":"sqft","rate":30,"image":"images/carpet with 7mm underlay.jpg"},
+            {"category":"Carpet + 11mm underlay","type":"sqft","rate":50,"image":"images/carpet with 11mm underlay.jpg"}
+        ];
+
+        // New category-based data structure
+        const categoryData = {
+            "New Structure": [
+                { category: "Cement Board", type: "sqft - 9mm", rate: 30, image: "images/Cement board 4x8ft x 9mm.jpg" },
+                { category: "Gypsum Board", type: "sqft - 9mm", rate: 25, image: "images/Gypsum 4x8ft x 9mm.jpg" },
+                { category: "Plywood", type: "sqft - 9mm", rate: 30, image: "images/Plywood 4x8ft x 9mm.jpg" },
+                { category: "Plywood", type: "sqft - 1 inch", rate: 70, image: "images/Plywood 4x8ft x 25mm.jpg" }
+            ],
+            "Ceiling": [
+                { category: "Ceiling Cornice", type: "ft - 166mm", rate: 30, image: "images/Cornice C808.jpg" },
+                { category: "Ceiling Cornice", type: "ft - 110mm", rate: 30, image: "images/Cornice C213.jpg" },
+                { category: "Ceiling Cornice", type: "ft - 75mm", rate: 30, image: "images/Cornice C330.jpg" }
+            ],
+            "Wall": [
+                { category: "CLC", type: "sqft - 3mm", rate: 80, image: "images/CLC 3mm.jpg" },
+                { category: "CLC", type: "sqft - 5mm", rate: 80, image: "images/CLC 5mm.jpg" },
+                { category: "CLC", type: "sqft - 10mm", rate: 90, image: "images/CLC 10mm.jpg" },
+                { category: "CLC", type: "sqft - 15mm", rate: 90, image: "images/CLC 15mm.jpg" },
+                { category: "CLC", type: "sqft - 25mm", rate: 100, image: "images/CLC 25mm.jpg" },
+                { category: "CLC Slot-in", type: "sqft - Single", rate: 30, image: "images/CLC slot in single.jpg" },
+                { category: "CLC Slot-in", type: "sqft - Double", rate: 30, image: "images/CLC slot in double.jpg" },
+                { category: "PVC", type: "sqft - 3mm", rate: 80, image: "images/PVC 3mm.jpg" },
+                { category: "PVC", type: "sqft - 5mm", rate: 80, image: "images/PVC 5mm.jpg" },
+                { category: "PVC", type: "sqft - 10mm", rate: 90, image: "images/PVC 10mm.jpg" },
+                { category: "PVC", type: "sqft - 15mm", rate: 90, image: "images/PVC 15mm.jpg" },
+                { category: "PVC", type: "sqft - 25mm", rate: 100, image: "images/PVC 25mm.jpg" },
+                { category: "MDF", type: "sqft - 3mm", rate: 40, image: "images/mdf 3mm.jpg" },
+                { category: "MDF", type: "sqft - 5mm", rate: 40, image: "images/mdf 5mm.jpg" },
+                { category: "MDF", type: "sqft - 10mm", rate: 40, image: "images/mdf 10mm.jpg" },
+                { category: "MDF", type: "sqft - 15mm", rate: 40, image: "images/mdf 15mm.jpg" },
+                { category: "MDF", type: "sqft - 25mm", rate: 40, image: "images/mdf 25mm.jpg" },
+                { category: "Acrylic Solid Black", type: "sqft - 3mm", rate: 80, image: "images/acrb 3mm.jpg" },
+                { category: "Acrylic Solid Black", type: "sqft - 5mm", rate: 85, image: "images/acrb 5mm.jpg" },
+                { category: "Acrylic Solid White", type: "sqft - 3mm", rate: 80, image: "images/acrw 3mm.jpg" },
+                { category: "Acrylic Solid White", type: "sqft - 5mm", rate: 85, image: "images/acrw 5mm.jpg" },
+                { category: "Acrylic Solid Brown", type: "sqft - 3mm", rate: 80, image: "images/acrbrn 3mm.jpg" },
+                { category: "Acrylic Mirror Silver", type: "sqft -  2mm", rate: 80, image: "images/mirror silver.jpg" },
+                { category: "Acrylic Mirror Gold", type: "sqft - 2mm", rate: 80, image: "images/mirror gold.jpg" },
+                { category: "Acrylic Mirror Blue", type: "sqft - 2mm", rate: 80, image: "images/mirror blue.jpg" },
+                { category: "Acrylic Signage", type: "sqft - 6mm - Reverse Print Bolt & Nut", rate: 50, image: "images/rpbn 6mm.jpg" },
+                { category: "Acrylic Signage", type: "sqft - 8mm - Reverse Print Bolt & Nut", rate: 130, image: "images/rpbn 8mm.jpg" },
+                { category: "HPL GMI-8380", type: "sqft - Bianco Marble Uassiq", rate: 30, image: "images/GM1-8380 Bianco Marble Uassiq.jpg" },
+                { category: "HPL GM2-8322", type: "sqft - River Marble", rate: 30, image: "images/GM2-8322 River Marble.jpg" },
+                { category: "HPL TP6-3338M", type: "sqft - Pablo Picasso", rate: 30, image: "images/TP6-3338M Pablo Picasso.jpg" }
+            ],
+            "Lighting": [
+                { category: "LED Strip", type: "sqft - COB - AC", rate: 18, image: "images/LED COB Strip Light.jpg" },
+                { category:"Wall Light", type:"unit - W1000/1","rate":100,"image":"images/W10001.jpg"},
+                { category:"Wall Light", type:"unit - W1000/2","rate":200,"image":"images/W10002.jpg"},
+                { category:"Wall Light", type:"unit - B9060","rate":140,"image":"images/B9060.jpg"},
+                { category:"Wall Light", type:"unit - A809/1","rate":200,"image":"images/A8091.jpg"},
+                { category: "Wall Light", type: "unit - Diamond", rate: 150, image: "images/Diamond Wall Light.jpg" },
+                { category: "Chandelier", type: "unit - Darus Salim", rate: 1900, image: "images/chandelier darus salim.jpg" },
+                { category: "Chandelier", type: "unit - 17069", rate: 500, image: "images/17069.jpg" },
+                { category: "Chandelier", type: "unit - HH2165/1000", rate: 500, image: "images/HH21651000.jpg" },
+                { category: "Down Light", type: "unit - NT-618WR", rate: 80, image: "images/NT-618WR.jpg" },
+                { category: "Down Light", type: "unit - EB961", rate: 50, image: "images/EB961.jpg" },
+                { category: "Down Light", type: "unit - PH SL201", rate: 50, image: "images/PH SL201.jpg" },
+                { category: "LED Casing", type: "unit - T8 - PL 25-2X4FT", rate: 500, image: "images/PL 25-2X4FT.jpg" },
+                { category: "LED Tube", type: "unit - T8 - G13 YTT8Z1", rate: 500, image: "images/G13 - YTT8Z1.jpg" },
+                { category:"Switch Box Partition",type:"unit - white",rate:8,"image":"images/switchbox partition.jpg"},
+                { category:"Switch Box Wall",type:"unit - black",rate:8,"image":"images/switchbox conceal black.jpg"},
+                { category:"Switch Box Metal Gang",type:"unit",rate:200,"image":"images/Switches Metal Box.jpg"},
+                { category:"Switch Black",type:"unit",rate:30,"image":"images/Switch Black.jpg"},
+                { category:"Switch White",type:"unit",rate:30,"image":"images/Switch White.jpg"},
+                { category:"Switch Gold",type:"unit",rate:30,"image":"images/Switch Gold.jpg"},
+            ],
+            "Wall Finishes": [
+                { category: "Wainscoting", type: "ft - G3012 White", rate: 30, image: "images/g3012.jpg" },
+                { category: "Wainscoting", type: "ft - G3015 White", rate: 30, image: "images/g3015.jpg" },
+                { category: "Wainscoting", type: "ft - G4514 White", rate: 30, image: "images/g4514.jpg" },
+                { category: "Wainscoting", type: "ft - G5516 White", rate: 30, image: "images/g5516.jpg" },
+                { category: "Wainscoting", type: "ft - G6119 White", rate: 30, image: "images/g6119.jpg" },
+                { category: "Wainscoting", type: "ft - G8322 White", rate: 30, image: "images/g8322.jpg" },
+                { category: "Wainscoting", type: "ft - M3015 Gold", rate: 35, image: "images/m3015.jpg" },
+                { category: "Wainscoting", type: "ft - M4514 Gold", rate: 35, image: "images/m4514.jpg" },
+                { category: "Wainscoting", type: "ft - M6119 Gold", rate: 35, image: "images/m6119.jpg" },
+                { category: "WPC", type: "sqft - Fluted Wall", rate: 40, image: "images/fluted.jpg" },
+                { category: "Wall Paint", type: "ft - Standard Finishing", rate: 5, image: "images/wall paint plain.jpg" },
+                { category: "Wall Paint", type: "ft - Suzuka Finishing", rate: 25, image: "images/wall paint suzuka.jpg" },
+                { category: "Skirting", type: "ft - PVC 100mm", rate: 30, image: "images/100mm Skirting.jpg" }
+            ],
+            "Glass Finishes": [
+                { category: "Sticker", type: "ft - Clear Plain", rate: 10, image: "images/csp.jpg" },
+                { category: "Sticker", type: "ft - Clear Inkjet Print", rate: 20, image: "images/csip.jpg" },
+                { category: "Sticker", type: "ft - Frosted Plain", rate: 15, image: "images/fsp.jpg" },
+                { category: "Sticker", type: "ft - Frosted Inkjet Print", rate: 25, image: "images/fsip.jpg" },
+                { category: "Etched Mirror", type: "ft", rate: 30, image: "images/etch mirror.jpg" },
+                { category: "Sandblasting", type: "ft - on tiles", rate: 30, image: "images/tiles sandblasting.jpg" },
+                { category: "Sandblasting", type: "ft - on glass", rate: 30, image: "images/glass sandblasting.jpg" }
+            ],
+            "Flooring": [
+                { category: "Carpet", type: "sqft - Office 6mm", rate: 20, image: "images/office carpet.jpg" },
+                { category: "Carpet", type: "sqft - Without Underlay", rate: 20, image: "images/Carpet without underlay.jpg" },
+                { category: "Carpet", type: "sqft - With 7mm Underlay", rate: 30, image: "images/carpet with 7mm underlay.jpg" },
+                { category: "Carpet", type: "sqft - With 11mm Underlay", rate: 50, image: "images/carpet with 11mm underlay.jpg" }
+            ],
+             "Repainting Work": [
+                { category: "Wood Door", type: "sqft - Jotun Gardex - repaint pintu kayu", rate: 25, image: "images/wood door.jpg" },
+                { category: "Wood Varnish", type: "sqft - Jotun Woodshield - repaint mimbar / meja kuliah kayu", rate: 25, image: "images/wood varnish.jpg" }
+            ],
+            "Installer": [
+                { category: "Fadhil", type: "sqft", rate: 30, image: "images/fadil.jpg" },
+                { category: "Hosen", type: "sqft", rate: 30, image: "images/hosen.jpg" },
+                { category: "Birul", type: "sqft", rate: 28, image: "images/birul.jpg" },
+                { category: "Manol", type: "sqft", rate: 25, image: "images/manol.jpg" },
+                { category: "Others", type: "sqft", rate: 30, image: "images/others.jpg" }
+            ]
+        };
+
+        // DOM elements
+        const materialsContainer = document.getElementById('materialsContainer');
+        const searchInput = document.getElementById('searchInput');
+        const typeTabs = document.querySelectorAll('.type-tab');
+        const emptyState = document.getElementById('emptyState');
+        const pdfFab = document.getElementById('pdfFab');
+        const selectedCount = document.getElementById('selectedCount');
+
+        // Selected materials for PDF generation
+        let selectedMaterials = new Map();
+
+        // Initial render
+        renderMaterials('all');
+
+        // Event listeners
+        searchInput.addEventListener('input', () => filterMaterials());
+        typeTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                typeTabs.forEach(t => t.classList.remove('active', 'bg-blue-100', 'text-blue-600'));
+                tab.classList.add('active', 'bg-blue-100', 'text-blue-600');
+                filterMaterials();
+            });
+        });
+
+        function filterMaterials() {
+            const searchTerm = searchInput.value.toLowerCase();
+            const activeType = document.querySelector('.type-tab.active').dataset.type;
+            
+            let materialsToShow = [];
+            
+            if (activeType === 'all') {
+                // Show all materials when 'all' is selected
+                Object.values(categoryData).forEach(categoryItems => {
+                    materialsToShow = materialsToShow.concat(categoryItems);
+                });
+            } else {
+                // Show only materials from the selected category
+                materialsToShow = categoryData[activeType] || [];
+            }
+
+            // Apply search filter
+            if (searchTerm) {
+                materialsToShow = materialsToShow.filter(material => 
+                    material.category.toLowerCase().includes(searchTerm) || 
+                    material.type.toLowerCase().includes(searchTerm)
+                );
+            }
+
+            renderMaterials(activeType, materialsToShow);
+            
+            // Show/hide empty state
+            if (materialsToShow.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+            }
+        }
+
+        function renderMaterials(activeType, materialsToRender = null) {
+            materialsContainer.innerHTML = '';
+            
+            // If no materials provided, get them based on active type
+            if (!materialsToRender) {
+                if (activeType === 'all') {
+                    materialsToRender = Object.values(categoryData).flat();
+                } else {
+                    materialsToRender = categoryData[activeType] || [];
+                }
+            }
+            
+            materialsToRender.forEach((material, index) => {
+                const card = document.createElement('div');
+                const materialId = `${material.category}-${index}`;
+                card.className = 'card bg-white rounded-lg shadow-md overflow-hidden';
+                card.setAttribute('role', 'checkbox');
+                card.setAttribute('aria-selected', 'false');
+                card.setAttribute('tabindex', '0');
+                card.setAttribute('data-material-id', materialId); // Added for better selection
+                card.innerHTML = `
+                    <img src="${material.image}" alt="${material.category}" class="w-full h-32 object-cover">
+                    <div class="p-4">
+                        <h3 class="text-lg font-semibold mb-2">${material.category}</h3>
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="bg-green-100 text-green-800 text-sm font-semibold px-2.5 py-0.5 rounded">
+                                RM${material.rate}
+                            </span>
+                        </div>
+                        <p class="text-gray-600 text-sm mb-3">${material.type}</p>
+                        <div class="flex justify-between items-center">
+                            <button class="text-blue-600 hover:text-blue-800 text-sm font-medium flex items-center"
+                                    onclick="openModal('${material.category}', 'Type: ${material.type}\nRate: RM${material.rate}')">
+                                <i class="fas fa-info-circle mr-1"></i> Details
+                            </button>
+                        </div>
+                    </div>
+                `;
+                
+                card.addEventListener('click', () => toggleMaterialSelection(materialId, !selectedMaterials.has(materialId), material));
+                card.addEventListener('keydown', (e) => {
+                    if (e.key === ' ' || e.key === 'Enter') {
+                        e.preventDefault();
+                        toggleMaterialSelection(materialId, !selectedMaterials.has(materialId), material);
+                    }
+                });
+                
+                materialsContainer.appendChild(card);
+            });
+        }
+
+        function toggleMaterialSelection(materialId, isSelected, material) {
+            const card = document.querySelector(`[data-material-id="${materialId}"]`);
+            if (isSelected) {
+                selectedMaterials.set(materialId, material);
+                card.classList.add('selected');
+                card.setAttribute('aria-selected', 'true');
+            } else {
+                selectedMaterials.delete(materialId);
+                card.classList.remove('selected');
+                card.setAttribute('aria-selected', 'false');
+            }
+            
+            updateSelectedCount();
+        }
+
+        function updateSelectedCount() {
+            const count = selectedMaterials.size;
+            selectedCount.textContent = count;
+            
+            if (count > 0) {
+                pdfFab.classList.remove('hidden');
+            } else {
+                pdfFab.classList.add('hidden');
+            }
+        }
+
+        function updateCardSelection(materialId, isSelected) {
+            const checkbox = document.getElementById(`checkbox-${materialId}`);
+            const card = checkbox.closest('.card');
+            
+            if (isSelected) {
+                card.classList.add('selected');
+            } else {
+                card.classList.remove('selected');
+            }
+        }
+
+        function generatePDF() {
+            if (selectedMaterials.size === 0) {
+                alert('Please select at least one material to generate PDF.');
+                return;
+            }
+        
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+        
+            // PDF Header
+            doc.setFontSize(20);
+            doc.setFont(undefined, 'bold');
+            doc.text('QUOTATION RATE A', 105, 20, { align: 'center' });
+        
+            doc.setFontSize(12);
+            doc.setFont(undefined, 'normal');
+            doc.text('Pricing Rate Client', 105, 30, { align: 'center' });
+        
+            // Date
+            const currentDate = new Date().toLocaleDateString();
+            doc.text(`Date: ${currentDate}`, 20, 45);
+        
+            // Get selected materials data
+            const selectedItems = Array.from(selectedMaterials.values());
+            selectedMaterials.forEach(materialId => {
+                if (selectedMaterials[materialId]) {
+                    selectedItems.push(selectedMaterials[materialId]);
+                }
+            });
+        
+            let currentY = 60;
+            let itemNumber = 1;
+        
+            // Process each material with image
+            const processNextItem = (index) => {
+                if (index >= selectedItems.length) {
+                    // All items processed, add footer and save
+                    addFooterAndSave();
+                    return;
+                }
+        
+                const material = selectedItems[index];
+                const img = new Image();
+        
+                img.onload = function() {
+                    // Check if we need a new page
+                    if (currentY > 220) {
+                        doc.addPage();
+                        currentY = 20;
+                    }
+        
+                    // Add image (40x40 size)
+                    const imgWidth = 40;
+                    const imgHeight = 40;
+        
+                    try {
+                        // Convert image to canvas to get base64 data
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        canvas.width = imgWidth * 2; // Higher resolution
+                        canvas.height = imgHeight * 2;
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        const imgData = canvas.toDataURL('image/jpeg', 0.8);
+        
+                        doc.addImage(imgData, 'JPEG', 20, currentY, imgWidth, imgHeight);
+                    } catch (error) {
+                        console.log('Error adding image:', error);
+                        // Add placeholder rectangle if image fails
+                        doc.setFillColor(240, 240, 240);
+                        doc.rect(20, currentY, imgWidth, imgHeight, 'F');
+                        doc.setTextColor(100, 100, 100);
+                        doc.setFontSize(8);
+                        doc.text('Image', 40, currentY + 22, { align: 'center' });
+                        doc.setTextColor(0, 0, 0);
+                    }
+        
+                    // Add material details next to image (excluding rate)
+                    doc.setFontSize(12);
+                    doc.setFont(undefined, 'bold');
+                    doc.text(`${itemNumber}. ${material.category}`, 70, currentY + 10);
+        
+                    doc.setFont(undefined, 'normal');
+                    doc.setFontSize(10);
+                    doc.text(`Type: ${material.type}`, 70, currentY + 20);
+        
+                    // Add separator line
+                    doc.setDrawColor(200, 200, 200);
+                    doc.line(20, currentY + 35, 190, currentY + 35);
+        
+                    currentY += 55;
+                    itemNumber++;
+        
+                    // Process next item
+                    processNextItem(index + 1);
+                };
+        
+                img.onerror = function() {
+                    console.log('Error loading image:', material.image);
+                    // Continue without image
+        
+                    // Check if we need a new page
+                    if (currentY > 240) {
+                        doc.addPage();
+                        currentY = 20;
+                    }
+        
+                    // Add placeholder rectangle
+                    doc.setFillColor(240, 240, 240);
+                    doc.rect(20, currentY, 40, 40, 'F');
+                    doc.setTextColor(100, 100, 100);
+                    doc.setFontSize(8);
+                    doc.text('No Image', 40, currentY + 22, { align: 'center' });
+                    doc.setTextColor(0, 0, 0);
+        
+                    // Add material details (excluding rate)
+                    doc.setFontSize(12);
+                    doc.setFont(undefined, 'bold');
+                    doc.text(`${itemNumber}. ${material.category}`, 70, currentY + 10);
+        
+                    doc.setFont(undefined, 'normal');
+                    doc.setFontSize(10);
+                    doc.text(`Type: ${material.type}`, 70, currentY + 20);
+        
+                    // Add separator line
+                    doc.setDrawColor(200, 200, 200);
+                    doc.line(20, currentY + 35, 190, currentY + 35);
+        
+                    currentY += 55;
+                    itemNumber++;
+        
+                    // Process next item
+                    processNextItem(index + 1);
+                };
+        
+                // Set crossOrigin to handle CORS issues
+                img.crossOrigin = 'anonymous';
+                img.src = material.image;
+            };
+        
+            const addFooterAndSave = () => {
+                // Add some space before footer
+                currentY += 10;
+        
+                // Check if we need space for footer
+                if (currentY > 250) {
+                    doc.addPage();
+                    currentY = 20;
+                }
+        
+                // Add footer
+                doc.setFont(undefined, 'normal');
+                doc.setFontSize(8);
+                doc.text('Generated from Quotation Rate A System', 105, currentY, { align: 'center' });
+        
+                // Save the PDF
+                const fileName = `Quotation_Rate_${currentDate.replace(/\//g, '-')}.pdf`;
+                doc.save(fileName);
+            };
+        
+            // Start processing items
+            processNextItem(0);
+        }
+    </script>
+
+    <!-- Modal -->
+    <div id="detailModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg p-6 max-w-sm w-full mx-4">
+            <h3 id="modalTitle" class="text-lg font-bold mb-2"></h3>
+            <p id="modalBody" class="text-sm text-gray-600 mb-4"></p>
+            <button onclick="closeModal()" class="bg-blue-600 text-white px-4 py-2 rounded">Close</button>
+        </div>
+    </div>
+
+    <script>
+        function openModal(title, body) {
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalBody').innerText = body;
+            document.getElementById('detailModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
